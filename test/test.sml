@@ -162,6 +162,43 @@ struct
       val f7' = insertAll (f7, distinctStrings ("np2-", 50))
       val () = check "works correctly with a non-power-of-two bucket request"
         (List.all (CF.member f7') (distinctStrings ("np2-", 50)))
+
+      val () = section "achievable load"
+      (* items accepted before the first NONE *)
+      fun firstFailure (t, prefix, i) =
+        case CF.insert t (prefix ^ Int.toString i) of
+          SOME t' => firstFailure (t', prefix, i + 1)
+        | NONE => i
+      fun fills (slots, percent) prefix =
+        firstFailure (CF.empty { numBuckets = 1024, slotsPerBucket = slots }, prefix, 0) * 100
+        >= 1024 * slots * percent
+      val prefixes = ["user:", "k", "item-"]
+      val () = check "2-slot buckets fill past 75%" (List.all (fills (2, 75)) prefixes)
+      val () = check "4-slot buckets fill past 90%" (List.all (fills (4, 90)) prefixes)
+
+      val () = section "false-positive rate of a full table, by key family"
+      fun fpRateOk (inserted, queried) =
+        let
+          val t = List.foldl
+                    (fn (x, t) => case CF.insert t x of SOME t' => t' | NONE => t)
+                    (CF.empty { numBuckets = 1024, slotsPerBucket = 4 })
+                    (distinctStrings (inserted, 4096))
+          val fps = countTrue (CF.member t) (distinctStrings (queried, 20000))
+        in fps >= 500 andalso fps <= 700 end  (* 2.5% to 3.5% of 20000 *)
+      val () = check "close to 3% for each"
+        (List.all fpRateOk
+           [("user:", "zz-absent-"), ("user:", "user:x"), ("k", "q"), ("item-", "other-")])
+
+      val () = section "sizes that cannot be built raise Fail"
+      fun rejected (nb, s) =
+        (ignore (CF.empty { numBuckets = nb, slotsPerBucket = s }); false)
+        handle Fail _ => true
+      val () = check "too many buckets" (rejected (1073741825, 1))
+      val () = check "most buckets, two slots" (rejected (1073741824, 2))
+      val () = check "table one slot too large" (rejected (1048576, 2048))
+      val () = check "table far too large" (rejected (1048576, 4096))
+      val () = check "zero buckets" (rejected (0, 4))
+      val () = check "zero slots" (rejected (4, 0))
     in
       Harness.run ()
     end

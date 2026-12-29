@@ -22,7 +22,7 @@
    the xor-based alternate-bucket trick requires to stay reversible.
 
    Pure and deterministic: no FFI, threads, clock, or randomness. The
-   internal hash is FNV-1a (see cuckoofilter.sml), with `Word32.word`/
+   internal hash is a finalized FNV-1a (see cuckoofilter.sml), with `Word32.word`/
    `Word8.word` used explicitly throughout -- never the default `Word`
    type, which differs in width between MLton and Poly/ML. *)
 
@@ -31,7 +31,8 @@ sig
   type t
 
   (* numBuckets is rounded up to the next power of two; slotsPerBucket is
-     used as given. Both must be >= 1 (raises Fail otherwise). *)
+     used as given. Both must be >= 1, numBuckets at most 2^30, and the
+     resulting table at most 2^31 - 1 slots (raises Fail otherwise). *)
   val empty : {numBuckets : int, slotsPerBucket : int} -> t
 
   (* SOME t' with the item added, or NONE if the filter is full and a
