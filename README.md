@@ -32,7 +32,8 @@ original item. `insert` tries both candidate buckets and, on collision,
 performs a bounded sequence of such kicks (cuckoo-hashing-style
 displacement) before giving up and reporting the filter full.
 
-Hashing is FNV-1a over the input bytes, split into a bucket index (low
+Hashing is FNV-1a over the input bytes, passed through the MurmurHash3
+32-bit finalizer so that every input bit affects every output bit, then split into a bucket index (low
 bits) and a fingerprint (top byte, forced non-zero — `0` marks an empty
 slot). `Word32.word`/`Word8.word` are used explicitly throughout, never
 the default `Word` type, which is 32-bit on MLton and 63-bit on Poly/ML.
@@ -129,14 +130,14 @@ examples/
   demo.sml            insert / query / delete walkthrough
 test/
   harness.sml         shared assertion harness
-  test.sml            structural, false-positive-rate, and deletion checks (20 checks)
+  test.sml            structural, false-positive-rate, and deletion checks (29 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-20 deterministic checks, in the absence of any official known-answer
+29 deterministic checks, in the absence of any official known-answer
 vectors for a probabilistic filter over a non-cryptographic hash:
 
 - **Structural (no false negatives)**: every item where `insert` returns
@@ -156,6 +157,10 @@ vectors for a probabilistic filter over a non-cryptographic hash:
   2-slot filter that is driven to `NONE` (full) without corrupting itself,
   determinism across independently built filters, and non-power-of-two
   `numBuckets` requests.
+- **Load and hash quality**: tables with 2-slot and 4-slot buckets fill past
+  75% and 90% before the first `NONE`, and a full table's false-positive
+  rate stays near 3% on several key families.
+- Sizes too large to build raise `Fail` on both compilers.
 
 Run `make all-tests` to verify identical output under both compilers.
 
